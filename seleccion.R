@@ -149,5 +149,5 @@ resultados_cupo_2$correo |>
 
 # anonimos
 resultados_cupo_2 |> 
-  select(-nombre, -correo) |> 
+  select(-nombre, -correo, -id) |> 
   readr::write_rds("datos/cupos.rds")
