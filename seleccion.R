@@ -34,6 +34,7 @@ resultados <- data |>
   mutate(across(where(is.character),
                 ~case_when(str_detect(.x, "^s$") ~ "sí",
                            .default = .x)))
+
 resultados
 
 
@@ -51,19 +52,22 @@ resultados |> distinct(areas) |> print(n=Inf)
 resultados_p <- resultados |> 
   mutate(puntaje = 1) |> 
   # sumar puntos a grupos de interés
-  mutate(puntaje = if_else(trans == "sí", puntaje + 3, puntaje),
-         puntaje = if_else(genero == "femenino", puntaje + 3, puntaje),
-         puntaje = if_else(lgbt == "sí", puntaje + 2, puntaje),
+  mutate(#puntaje = if_else(trans == "sí", puntaje + 4, puntaje),
          puntaje = if_else(genero %in% c("no_binario", "queer_ag_nero_otro"), puntaje + 2, puntaje),
-         puntaje = if_else(pais == "chile", puntaje + 2, puntaje),
-         puntaje = if_else(disca == "s_con_credencial_o_pensi_n_de_invalidez", puntaje + 2, puntaje),
-         puntaje = if_else(disca == "s_sin_credencial_o_pensi_n_de_invalidez", puntaje + 1, puntaje)) |> 
+         puntaje = if_else(genero == "femenino", puntaje + 2, puntaje),
+         puntaje = if_else(lgbt == "sí", puntaje + 2, puntaje),
+         # puntaje = if_else(pais == "chile", puntaje + 2, puntaje),
+         puntaje = if_else(disca == "s_con_credencial_o_pensi_n_de_invalidez", puntaje + 3, puntaje),
+         puntaje = if_else(disca == "s_sin_credencial_o_pensi_n_de_invalidez", puntaje + 2, puntaje),
+         puntaje = if_else(nivel_r == c("ninguno", "lo_vi_en_la_universidad_pero_no_entend_nada"), puntaje + 1, puntaje)
+         ) |> 
   # penalizar grupos
   mutate(puntaje = if_else(nivel_programacion == "sí", puntaje - 1, puntaje),
-         puntaje = if_else(nivel_r %in% c("intermedio", "avanzado"), puntaje - 1, puntaje)) |> 
+         puntaje = if_else(nivel_r %in% c("principiante", "intermedio", "avanzado"), puntaje - 1, puntaje)) |> 
   mutate(puntaje = if_else(puntaje <= 0, 1, puntaje)) |>
   # criterios excluyentes   
-  filter(!str_detect(areas, "otra_que_no_es_de_ciencias_sociales_o_humanidades")) |>
+  # filter(!str_detect(areas, "otra_que_no_es_de_ciencias_sociales_o_humanidades")) |>
+  filter(areas != "otra_que_no_es_de_ciencias_sociales_o_humanidades") |>
   # crear ranking de postulantes
   arrange(desc(puntaje)) |> 
   mutate(id = row_number()) |> 
@@ -83,22 +87,16 @@ resultados_p |> select(nombre, puntaje, id) |> tail()
 
 # separar personas trans, porque todxs tendrán cupo
 personas_trans <- resultados_p |> 
+  filter(pais == "chile") |> 
   filter(trans != "no")
-
-# cupos guardados para personas interesadas
-cupos_especiales <- readLines("cupos_especiales.txt") |> 
-  paste(collapse = "|")
-
-personas_especiales <- resultados_p |> 
-  filter(str_detect(tolower(nombre), cupos_especiales))
 
 # excluir cupos trans y cupos especiales de la tabla de inscritos
 resultados_p_2 <- resultados_p |> 
   filter(trans == "no") |> 
-  filter(!nombre %in% personas_especiales$nombre)
+  filter(pais == "chile")
 
 # cantidad de cupos disponibles
-n_cupos <- 45
+n_cupos <- 150
 
 # # selección aleatoria sin probabilidad
 # seleccion <- sample(seq_len(nrow(resultados_p_2)), n_cupos)
@@ -111,10 +109,12 @@ seleccion <- sample(resultados_p_2$id,
 
 # dejar seleccionadxs
 resultados_cupo <- resultados_p_2 |> 
-  slice(seleccion)
+  filter(id %in% seleccion)
 
 resultados_cupo |> count(genero)
-resultados_cupo |> count(pais, sort = T)
+resultados_cupo |> count(lgbt)
+resultados_cupo |> count(nivel_r)
+resultados_cupo |> count(nivel_programacion)
 resultados_cupo |> glimpse()
 
 
@@ -125,8 +125,7 @@ resultados_cupo |>
 
 # agregar personas trans y cupos especiales
 resultados_cupo_2 <- resultados_cupo |> 
-  bind_rows(personas_trans) |> 
-  bind_rows(personas_especiales)
+  bind_rows(personas_trans)
 
 
 # resultados ----
@@ -146,3 +145,9 @@ resultados_cupo_2 |> count(pais, trans)
 resultados_cupo_2$correo |> 
   paste(collapse = ", ") |> 
   clipr::write_clip()
+
+
+# anonimos
+resultados_cupo_2 |> 
+  select(-nombre, -correo) |> 
+  readr::write_rds("datos/cupos.rds")
